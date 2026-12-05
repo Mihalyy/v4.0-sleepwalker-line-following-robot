@@ -1,0 +1,9 @@
+# PlatformIO
+.pio/
+.vscode/
+# KiCad junk
+*-backups/
+*.kicad_prl
+fp-info-cache
+*.lck
+_autosave-*

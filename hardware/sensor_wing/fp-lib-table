@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "U_Vishay_TCRT5000")(type "KiCad")(uri "${KIPRJMOD}/../lib/U_Vishay_TCRT5000.pretty")(options "")(descr "Shared line follower footprints"))
+)

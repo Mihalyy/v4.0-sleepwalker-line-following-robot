@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "U_TCRT5000")(type "KiCad")(uri "${KIPRJMOD}/../lib/U_TCRT5000.kicad_sym")(options "")(descr "Shared line follower symbols"))
+)
