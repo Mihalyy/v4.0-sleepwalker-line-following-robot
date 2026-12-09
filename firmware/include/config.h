@@ -4,7 +4,7 @@
 #include <Arduino.h>
 
 #define FW_NAME    "Sleepwalker"
-#define FW_VERSION "0.3.0"
+#define FW_VERSION "0.6.1"
 
 // ---------- Sensor wing (J4: 3V3, SIG, GND, S0, S1, S2, S3, LED_GATE) ----------
 #define PIN_SIG        PA0   // mux output -> ADC1 channel 0
@@ -60,4 +60,5 @@
 // ---------- Control loop ----------
 #define TICK_US        2000  // 500 Hz: read 16 sensors, update PID and wheel speed loops
 #define NUM_SENSORS    16
-#define TRACK_WIDTH_MM 186.0f  // wheel centre to wheel centre (frame draft 4); only used to estimate pivot angle
+#define TRACK_WIDTH_MM 186.0f  // wheel centre to wheel centre (frame draft 4); pivot angle + dead-end odometry
+#define SENSOR_ARM_MM  172.0f  // wheel axle to sensor row (frame draft 4); where a junction really is

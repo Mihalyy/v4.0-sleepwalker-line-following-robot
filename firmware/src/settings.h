@@ -55,7 +55,14 @@ struct Settings {
   uint8_t startCP;       // start from this plan checkpoint (0 = START)
   float jGapMM;          // junction events closer than this are merged
   float jHoldMM;         // a plan move (L/R/S) stays active this far after its junction
-  char plan[64];         // junction plan: S/L/R per junction, C = checkpoint marker
+  float jSpanMM;         // a wide region only counts as a junction if it spans this much (or 2 lines); 0 = any
+  uint8_t deadEnd;       // 1 = after a dead end, drive back and take a branch not driven yet
+  float deadAng;         // came back at least this many degrees from the line-end heading = dead end
+  char plan[64];         // junction plan: S/L/R per junction, O/Q = 360 deg loop left/right, C = checkpoint marker
+  float loopPitch;       // v0.6.1 coil chain: distance between curls when O/Q follow each other in the plan
+  float loopFwd;         // v0.6 planned loop: drive this far past the crossing (sensor arm) before spinning
+  float loopLead;        // stop the 360 deg spin this many degrees early (it coasts)
+  float wigSpeed;        // v0.6 speed cap on squiggly lines (0 = off)
 
   // --- Corner handling (v0.3) ---
   float cornerSpeed;     // mm/s cap while a corner is remembered, and the restart speed after a pivot

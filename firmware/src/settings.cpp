@@ -4,7 +4,7 @@
 Settings S;
 
 static const uint32_t MAGIC = 0x534C5750;  // "SLWP"
-static const uint16_t VERSION = 3;   // v0.3.0 added corner settings: old saves load defaults
+static const uint16_t VERSION = 6;   // v0.6.1 added looppitch (v0.6.0 loop + squiggle settings): old saves load defaults
 
 static uint32_t fnv1a(const uint8_t *p, size_t n) {
   uint32_t h = 2166136261u;
@@ -33,7 +33,7 @@ void settingsDefaults() {
   S.autoArm = 1;
   S.thresh = 500;
   S.gapMM = 60;
-  S.finishMM = 150;
+  S.finishMM = 200;
   S.searchSpeed = 250;
   S.lostTimeout = 1.5f;
   S.calPwm = 180;
@@ -42,7 +42,9 @@ void settingsDefaults() {
   S.cpEnable = 1; S.cpCount = 5; S.cpLo = 200; S.cpHi = 700; S.cpMinMM = 6;
 
   S.autoInvert = 1; S.nudgeStart = 1; S.startCP = 0;
-  S.jGapMM = 40; S.jHoldMM = 120;
+  S.jGapMM = 40; S.jHoldMM = 120; S.jSpanMM = 70;
+  S.deadEnd = 1; S.deadAng = 155;
+  S.loopFwd = 172; S.loopPitch = 143; S.loopLead = 8; S.wigSpeed = 250;
   S.plan[0] = 0;
   S.cornerSpeed = 350; S.cornerMM = 220; S.turnExit = 22;
 

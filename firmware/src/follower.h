@@ -18,6 +18,11 @@ struct LineInfo {
   int   acuteSide;   // -1/+1: a separate region far out on one side while the line is near the centre (acute corner ahead)
   float nearC;       // centre of the region closest to the robot centre (999 = none)
   int   sides;       // bit 0: a region at <= -30 mm, bit 1: a region at >= +30 mm
+  // v0.4 junction confirmation
+  float spanL, spanR; // outer edges of all dark regions, mm
+  // v0.5 straight through forks
+  bool  plain;       // one thin region (a plain line): its edges are remembered as the through-line
+  bool  hold;        // a fork that can't be resolved yet: hold the heading instead
 };
 
 enum StopReason : uint8_t { STOP_NONE, STOP_USER, STOP_LOST, STOP_FINISH, STOP_LIFTED, STOP_BATTERY, STOP_ENCODER };
@@ -33,7 +38,7 @@ namespace Plan {
 }
 
 namespace Follower {
-  enum Phase : uint8_t { FOLLOW, GAP, SEARCH, TURN };
+  enum Phase : uint8_t { FOLLOW, GAP, SEARCH, TURN, LOOP };
   LineInfo analyze(float lastPos, uint8_t policy, bool inverted = false);
   void start(int startJunction);    // reset PID, counters, ramp; plan resumes at startJunction
   StopReason tick(float dt);        // one control step; returns != STOP_NONE to stop
@@ -42,9 +47,12 @@ namespace Follower {
   float error();
   float runSeconds();
   int checkpoints();                // red checkpoints detected (grey band)
+  int lastRedJunction();            // junction index at the last red checkpoint crossed (-1 none)
   int junction();                   // junction index (next junction to come)
   int lastPlanCP();                 // last plan checkpoint passed (for retries)
   char activeMove();                // move currently in force ('S','L','R') or 0
+  bool backtracking();              // true between a detected dead end and the recovery junction
+  int lastRecoveryJunction();       // junction where the last dead-end recovery turned (-1 none)
   bool inverted();
 
   // run log for tuning (dump with the "log" command)

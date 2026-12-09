@@ -92,7 +92,7 @@ MENU_DEF(mPid, "PID & SPEED", P("kp"), P("ki"), P("kd"), P("speed"), P("max"), P
 MENU_DEF(mLine, "LINE LOGIC", P("branch"), P("gap"), P("finish"), P("thresh"), P("search"), P("lost"),
          P("cornerspd"), P("cornermm"), P("turnexit"), P("line"), P("ambient"), P("autoarm"))
 MENU_DEF(mPlan, "PLAN", A("Edit plan", actPlan), P("startcp"), P("branch"), P("autoinv"), P("nudge"),
-         P("jgap"), P("jhold"))
+         P("jgap"), P("jspan"), P("jhold"), P("deadend"), P("deadang"))
 MENU_DEF(mCp, "CHECKPOINT", A("Red surface test", actSurface), P("cp"), P("cpcount"), P("cplo"),
          P("cphi"), P("cpmm"))
 MENU_DEF(mMot, "MOTORS", A("Motor test", actMotor), A("Encoder view", actEnc), A("FF auto-cal", actFF),
@@ -245,7 +245,7 @@ static void draw() {
       break;
     case App::ARMED:
       header("ARMED");
-      snprintf(b, sizeof(b), "from CP %d (i:%03d)", App::startCheckpoint(), Plan::cpJunction(App::startCheckpoint()));
+      snprintf(b, sizeof(b), "from CP %d (i:%03d)", App::startCheckpoint(), App::startJunction());
       drawCentered(26, b);
       drawCentered(40, S.nudgeStart ? "Place / nudge wheel" : "Place on line");
       drawCentered(56, "any key = cancel");
@@ -398,7 +398,7 @@ static void handle(Ev ev) {
       break;
     case App::PLAN_EDIT: {
       // Prev/Next cycle the character under the cursor: S L R C (delete). OK = next position.
-      static const char cyc[] = {'S', 'L', 'R', 'C', 'x'};
+      static const char cyc[] = {'S', 'L', 'R', 'O', 'Q', 'C', 'x'};
       int len = strlen(S.plan);
       if (ev == EV_BACK) {                                // drop deleted marks, leave
         int w = 0; for (int r = 0; S.plan[r]; r++) if (S.plan[r] != 'x') S.plan[w++] = S.plan[r];

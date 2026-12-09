@@ -1,4 +1,4 @@
-# Sleepwalker firmware (v0.5.0)
+# Sleepwalker firmware (v0.6.1)
 
 Firmware for the Sleepwalker line follower, BINUS Robotics Cup (BRC), 17 Dec 2026.
 
@@ -11,6 +11,13 @@ Firmware for the Sleepwalker line follower, BINUS Robotics Cup (BRC), 17 Dec 202
 | Sound | Passive buzzer on PB14 (J7, low-trigger) |
 
 Pin map: `Line Following Robot V4.0.md`, section 6.3.
+
+IMPORTANT NOTE (AFTER FLASHING TO v0.6.0 OR LATER)
+- run `enc reset` then `pwm 300 0 1000` and run `enc` then see whether the left wheel turn CW or CCW, if it runs CCW but the encoder reports negative, then no problem with the wheel, the encoder is flipped.
+	- run `set encinvl yes` and `enc reset`
+	- if result shows positive then it is aligned.
+	- if this time the wheel rolls CW, then the motor is flipped, run `set invr yes` and `enc reset`, check again.
+- Set `cpr 408`, then `save`
 
 ## Contents
 
@@ -33,7 +40,7 @@ Pin map: `Line Following Robot V4.0.md`, section 6.3.
 
 ## 1. Status
 
-- Builds clean with PlatformIO and STM32duino core 3.0.0 (115 KB flash, 34 KB RAM).
+- Builds clean with PlatformIO and STM32duino core 3.0.0 (116 KB flash, 34 KB RAM).
 - The line logic was checked in the browser simulator (`../simulator/sleepwalker_simulator.html`) on the real
   BRC arena map.
 - On the V4.0 board: power, battery sensing, encoders, serial console and all 16 sensors are tested.
@@ -101,7 +108,7 @@ Do these in order. Without the display, use the serial console. Run `save` after
 | `enc [reset]` | Encoder counts |
 | `beep` | Buzzer test |
 | `run`, `arm`, `stop` | Start in 3 s, start when placed, stop |
-| `plan [SLRC...]` | Show or set the junction plan |
+| `plan [SLRCOQ...]` | Show or set the junction plan |
 | `telemetry on` | Stream `T,ms,err*10,vL,vR,phase,nOn` at 50 Hz during a run |
 | `log` | Dump the last 40 s of the run as CSV |
 
@@ -174,6 +181,10 @@ trigger can be added.
     **Switch to `spdmode encoder` once the encoder test passes.**
   - Dash ends don't count as branches. After a gap, speed is capped at `cspeed` until 250 mm after the last gap.
 - **Line lost:** pivots toward the last side seen for `lost` s (1.5), then stops.
+- **Squiggly lines** (`wigspd`, 250 mm/s): when the line swings to one side and then the other within 250 mm, speed
+  is capped at `wigspd` for the next 300 mm, so the nose follows the zigzag instead of cutting across it (the
+  director's rule for the small sine after the top chevrons and the R16 cloud). Not active for 200 mm after a
+  junction, or during a planned turn. `wigspd 0` turns it off.
 - **Finish box:** after `finish` mm (200) of all black it stops, about 99 % inside a 24 cm box
   (BRC needs 70 %). After 400 mm or 1.5 s of all black it always stops (it was lifted).
 - **White-line boxes:** with **Auto invert** on, it switches to white-line mode when nearly all sensors are dark
@@ -211,6 +222,7 @@ up plan entries (`jspan 0` = old behaviour).
 
 **Plan letters**
 - `S` = straight / nearest line, `L` = leftmost, `R` = rightmost. A move stays active for `jhold` mm (120).
+- `O` / `Q` = full 360° loop to the left / right at that junction (coils 1 and 3, the "l" loop). See below.
 - `C` = checkpoint marker. A retry resumes from the last `C` passed. **Start at CP** sets where a fresh run starts
   (0 = START).
 - Past the end of the plan, every junction uses **Branch** (default straight).
@@ -218,6 +230,27 @@ up plan entries (`jspan 0` = old behaviour).
 **Editing:** on the display (Plan > Edit plan: Prev/Next change the letter, OK moves right, hold OK leaves), or over
 serial: `plan SSSSSSSSSL C SS...` then `save`. **Number the junctions in the simulator:** it marks each one with
 its i and move.
+
+**Loops (coils and the "l" loop)**
+
+The committee's route videos show that **all three coils** must each be driven a full 360°, and the "l" loop on the
+far-left vertical too. The sensor row is 172 mm ahead of the axle, so it can't trace a 20–50 mm curl.
+Instead, at an `O`/`Q` junction the robot:
+
+1. drives straight on for `loopfwd` mm (172), holding its heading, so the **axle** ends up over the loop's crossing;
+2. spins on the spot a full turn (left for `O`, right for `Q`), stopping `looplead` degrees (8) early so it doesn't
+   overshoot, and slowing for the last 60°;
+3. carries on line following slowly, with fresh junction counting.
+
+**Coil chain:** when several `O`/`Q` letters follow each other in the plan, the next curl's crossing is already behind
+the sensor row after a loop, so it can't be seen as a junction. The robot counts it straight away, drives
+`looppitch` mm (143, the coil spacing) on its old heading and loops again. The triple coil is just `OOO`.
+
+Phase 4 in telemetry = loop. Needs encoders: on an encoder fault, or after 6 s, it gives up the loop and follows on. Plan entries: coils `OOO`, "l" loop `O`. Check the junction numbers in the simulator first. **Confirm with the competition director that a spin
+over the crossing counts as "looping".**
+
+**Tuning:** spin ends past the line → raise `looplead`. Robot isn't centred on the first crossing → change `loopfwd`;
+drifts further off on coils 2 and 3 → change `looppitch`.
 
 **Dead-end recovery** (`deadend`, on by default)
 - The robot keeps a rough encoder map of the junctions it passed and the branches it skipped.
@@ -285,3 +318,5 @@ When the settings version changes, the first boot loads defaults: **calibrate ag
 | 0.4.0 | Dead-end recovery; stricter junction counting (**plan indices can shift: renumber in the simulator**) | 4 |
 | 0.5.0 | 5 Dec Technical Meeting rules: checkpoint retry, red lines ignored as junctions, dashed-line handling, finish 200 mm into the box, forks and strokes ignored | 4 (`finish` default now 200) |
 | 0.5.0 + | `help` prints fully over USB; new `stream bar` view | 4 |
+| 0.6.0 | Loops: plan letters `O`/`Q` (360° spin at coils and the "l" loop); squiggle slowdown (`wigspd`); a fork that's still in view doesn't count twice; a line end after a corner already taken is treated as a gap | 5 (new `loopfwd`, `looplead`, `wigspd`) |
+| 0.6.1 | All three coils loop: consecutive `O`/`Q` form a coil chain (`looppitch`); serial input ignores hidden characters and handles Backspace | 6 (new `looppitch`) |

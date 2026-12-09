@@ -39,6 +39,13 @@ const Param PARAMS[] = {
   U("startcp",  "Start at CP", startCP,     1, 0, 20),
   PF("jgap",    "Junct gap mm",jGapMM,      5, 0, 300, 0),
   PF("jhold",   "Move hold mm",jHoldMM,     10, 20, 500, 0),
+  PF("jspan",   "Junct span mm",jSpanMM,    4, 0, 136, 0),
+  E("deadend",  "Dead-end back",deadEnd,    OFFON, 2),
+  PF("deadang", "Dead-end deg",deadAng,     5, 90, 180, 0),
+  PF("loopfwd", "Loop fwd mm", loopFwd,     4, 0, 300, 0),
+  PF("looppitch", "Coil pitch mm", loopPitch, 2, 0, 300, 0),
+  PF("looplead","Loop lead deg",loopLead,   1, 0, 45, 0),
+  PF("wigspd",  "Wiggle speed",wigSpeed,    10, 0, 2000, 0),
   // checkpoint
   E("cp",       "Checkpoint",  cpEnable,    OFFON, 2),
   U("cpcount",  "CP sensors",  cpCount,     1, 1, 8),

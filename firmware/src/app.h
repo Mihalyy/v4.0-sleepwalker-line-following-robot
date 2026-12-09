@@ -18,6 +18,7 @@ namespace App {
   void arm(bool needLift);      // wait until placed on the line, then start
   void stopRun(StopReason r);
   int  startCheckpoint();       // plan checkpoint the next run starts from
+  int  startJunction();         // junction index the next run starts from (retry: last red checkpoint)
   void clearResume();           // next run starts from S.startCP again
   StopReason lastStop();
   float lastRunSeconds();

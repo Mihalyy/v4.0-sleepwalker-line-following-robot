@@ -18,14 +18,26 @@ DualOut out;
 
 size_t DualOut::write(uint8_t c) { return write(&c, 1); }
 size_t DualOut::write(const uint8_t *buf, size_t n) {
-  if (Serial && Serial.availableForWrite() >= (int)n) Serial.write(buf, n);   // never block on USB
+  // The USB send buffer only holds about 128 bytes, so a long print (like 'help') must go out
+  // in pieces. Wait at most 50 ms in total, so a stalled PC can never freeze the robot.
+  if (Serial) {
+    uint32_t t0 = millis();
+    size_t sent = 0;
+    while (sent < n && millis() - t0 < 50) {
+      int room = Serial.availableForWrite();
+      if (room <= 0) continue;
+      size_t k = n - sent;
+      if (k > (size_t)room) k = (size_t)room;
+      sent += Serial.write(buf + sent, k);
+    }
+  }
   SerialJ5.write(buf, n);
   return n;
 }
 
 namespace Console {
 
-enum Stream : uint8_t { ST_OFF, ST_RAW, ST_VAL, ST_POS, ST_ENC };
+enum Stream : uint8_t { ST_OFF, ST_RAW, ST_VAL, ST_POS, ST_ENC, ST_BAR };
 static Stream stream = ST_OFF;
 static uint32_t lastStream = 0;
 static char line[64]; static uint8_t len = 0;
@@ -42,7 +54,8 @@ static void help() {
     "Sleepwalker " FW_VERSION " commands:\n"
     "  status              battery, mode, calibration, encoders\n"
     "  raw | val           one line of 16 raw ADC / calibrated values (left -> right)\n"
-    "  stream raw|val|pos|enc|off   20 Hz stream (raw = red-checkpoint logging)\n"
+    "  stream raw|val|pos|enc|bar|off   20 Hz stream (raw = red-checkpoint logging,\n"
+    "                      bar = # for each sensor that sees dark, sensor 1 first)\n"
     "  ch <1-16>           read one mux channel 20x (single-sensor bring-up)\n"
     "  led on|off          wing IR LEDs\n"
     "  cal hand | cal auto | cal end    calibrate (hand sweep / robot pivots)\n"
@@ -55,7 +68,7 @@ static void help() {
     "  enc [reset]         encoder counts\n"
     "  beep                buzzer test\n"
     "  run | arm | stop    start in 3 s / start when placed / stop\n"
-    "  plan [SLRC...]      show / set the junction plan (S/L/R per junction, C = checkpoint)\n"
+    "  plan [SLROQC...]    show / set the junction plan (S/L/R, O/Q = 360 loop L/R, C = checkpoint)\n"
     "  log                 dump the last run (50 Hz: ms,err_mm,vL,vR,phase,nOn)"));
 }
 
@@ -105,6 +118,10 @@ static void doStream() {
   switch (stream) {
     case ST_RAW: printRow(Sensors::raw); break;
     case ST_VAL: printRow(Sensors::val); break;
+    case ST_BAR:  // quick visual check without the display: '#' = dark (raw below 2500), '.' = white
+      for (int i = 0; i < NUM_SENSORS; i++) out.print(Sensors::raw[i] < 2500 ? '#' : '.');
+      out.println();
+      break;
     case ST_POS: {
       LineInfo li = Follower::analyze(0, S.branch);
       out.print(F("pos=")); printF(li.pos, 1); out.print(F(" seen=")); out.print(li.seen);
@@ -142,7 +159,7 @@ static void exec(char *cmd) {
   else if (!strcmp(c, "stream")) {
     const char *a = argc > 1 ? argv[1] : "off";
     stream = !strcmp(a, "raw") ? ST_RAW : !strcmp(a, "val") ? ST_VAL : !strcmp(a, "pos") ? ST_POS :
-             !strcmp(a, "enc") ? ST_ENC : ST_OFF;
+             !strcmp(a, "enc") ? ST_ENC : !strcmp(a, "bar") ? ST_BAR : ST_OFF;
   }
   else if (!strcmp(c, "ch") && argc > 1) {
     int ch = constrain(atoi(argv[1]), 1, 16) - 1;
@@ -214,7 +231,7 @@ static void exec(char *cmd) {
       for (int a = 1; a < argc; a++)
         for (const char *q = argv[a]; *q && w < (int)sizeof(S.plan) - 1; q++) {
           char ch = toupper(*q);
-          if (ch == 'S' || ch == 'L' || ch == 'R' || ch == 'C') S.plan[w++] = ch;
+          if (ch == 'S' || ch == 'L' || ch == 'R' || ch == 'O' || ch == 'Q' || ch == 'C') S.plan[w++] = ch;
         }
       S.plan[w] = 0;
     }
@@ -240,10 +257,21 @@ static void exec(char *cmd) {
   else { out.print(F("? ")); out.println(c); }
 }
 
+// Terminals send more than plain letters: Backspace (8 or 127), arrow keys (ESC [ A ...) and,
+// when text is pasted, non-ASCII spaces. Clean them up so a command never fails on hidden bytes.
+static uint8_t escState = 0;   // 0 = normal, 1 = got ESC, 2 = inside ESC [ ... sequence
 static void feed(int ch) {
+  if (escState == 1) { escState = (ch == '[' || ch == 'O') ? 2 : 0; return; }
+  if (escState == 2) { if (ch >= 0x40 && ch <= 0x7E) escState = 0; return; }
+  if (ch == 27) { escState = 1; return; }
   if (ch == '\r' || ch == '\n') {
     if (len) { line[len] = 0; out.println(); exec(line); len = 0; }
-  } else if (len < sizeof(line) - 1) line[len++] = (char)ch;
+    return;
+  }
+  if (ch == 8 || ch == 127) { if (len) len--; return; }   // Backspace removes the last character
+  if (ch >= 0x80) ch = ' ';                                // pasted non-breaking space etc.
+  else if (ch < 32) return;                                // other control characters
+  if (len < sizeof(line) - 1) line[len++] = (char)ch;
 }
 
 void poll() {

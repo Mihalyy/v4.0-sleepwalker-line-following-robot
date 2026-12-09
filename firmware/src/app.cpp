@@ -18,6 +18,9 @@ static float lastSecs = 0, lastDist = 0;
 static bool needLift = false; static uint32_t liftMs = 0, validMs = 0;
 static int32_t armCntL = 0, armCntR = 0;
 static int resumeCP = -1;          // plan checkpoint to resume from after a stop (-1 = use S.startCP)
+static int resumeJ = -1;           // junction index to resume from after a stop (-1 = from resumeCP/startCP)
+static int runStartJ = 0;          // junction index the current run started at
+static bool retryArm = false;      // armed for a RETRY: quicker start
 static uint32_t countdownEnd = 0, nextBeep = 0;
 
 // tests
@@ -50,21 +53,23 @@ void startCountdown(uint16_t ms) {
 }
 
 void arm(bool lift) {
-  needLift = lift; liftMs = 0; validMs = 0;
+  needLift = lift; retryArm = lift; liftMs = 0; validMs = 0;
   Motors::coast();
   Motors::resetCounts(); armCntL = 0; armCntR = 0;
   Buzzer::play(Buzzer::ARMED);
   setMode(ARMED);
   out.print(F("ARMED: place the robot on the line"));
   if (S.nudgeStart) out.print(F(" or turn a wheel backwards"));
-  out.print(F(" to start (plan checkpoint ")); out.print(startCheckpoint()); out.println(')');
+  out.print(F(" to start (junction ")); out.print(startJunction()); out.println(')');
 }
 
 int startCheckpoint() { return resumeCP >= 0 ? resumeCP : S.startCP; }
-void clearResume() { resumeCP = -1; }
+int startJunction() { return resumeJ >= 0 ? resumeJ : Plan::cpJunction(startCheckpoint()); }
+void clearResume() { resumeCP = -1; resumeJ = -1; }
 
 static void beginRun() {
-  Follower::start(Plan::cpJunction(startCheckpoint()));
+  runStartJ = startJunction();
+  Follower::start(runStartJ);
   Motors::enable(true);
   Buzzer::play(Buzzer::GO);
   setMode(RUN);
@@ -76,7 +81,17 @@ void stopRun(StopReason r) {
   lastReason = r;
   if (wasRunning) {
     lastSecs = Follower::runSeconds(); lastDist = Motors::distMM();
-    resumeCP = r == STOP_FINISH ? -1 : Follower::lastPlanCP();   // a retry restarts at the last checkpoint
+    // (also after "finish": a robot lifted mid-run reads all black like the finish box. A fresh
+    // run from START is recognised at the start instead: nudge-started inside the black START box.)
+    {
+      // RETRY: the referee puts the robot back on the last red checkpoint line it passed. The plan
+      // resumes at the junction count we had there: the latest of this run's start, the last red
+      // line the sensors saw, and the last 'C' marker in the plan.
+      resumeCP = Follower::lastPlanCP();
+      int j = max(runStartJ, Plan::cpJunction(resumeCP));
+      if (Follower::lastRedJunction() >= 0) j = max(j, Follower::lastRedJunction());
+      resumeJ = j;
+    }
     Buzzer::play(r == STOP_FINISH ? Buzzer::FINISH : r == STOP_BATTERY ? Buzzer::BATTERY :
                  r == STOP_USER ? Buzzer::OK : Buzzer::LOST);
     out.print(F("STOP: ")); out.print(stopReasonName(r));
@@ -195,14 +210,17 @@ void tick(float dt) {
       }
       if (li.valid) {
         if (!validMs) validMs = now;
-        if (now - validMs > 1000) { Buzzer::play(Buzzer::START); startCountdown(600); }
+        // a RETRY starts faster: on the line for 0.4 s, then 0.3 s (the first start keeps 1 s + 0.6 s)
+        if (now - validMs > (retryArm ? 400u : 1000u)) { Buzzer::play(Buzzer::START); startCountdown(retryArm ? 300 : 600); }
       } else validMs = 0;
       // start box: everything is black, so "placed on the line" can't trigger. Turning either
       // wheel backwards by about 1/8 turn by hand starts the run instead.
       if (S.nudgeStart) {
         int32_t th = (int32_t)(S.cpr / 8);
         if (Motors::countL() < armCntL - th || Motors::countR() < armCntR - th) {
-          Buzzer::play(Buzzer::START); startCountdown(1000);
+          // inside the black START box = a fresh run from the start of the plan; on a line = RETRY
+          if (li.allOn) clearResume();
+          Buzzer::play(Buzzer::START); startCountdown(retryArm && !li.allOn ? 300 : 1000);
         }
       }
       break;
@@ -315,7 +333,7 @@ void slowUpdate() {
   // after a stop with no display: re-arm for the retry (pick up, place at the checkpoint)
   // The plan resumes at the last plan checkpoint ('C') the robot passed.
   if (m == STOPPED && !disp && S.autoArm && S.calValid && lastReason != STOP_BATTERY &&
-      millis() - modeMs > 1000) arm(true);
+      millis() - modeMs > 500) arm(true);
 }
 
 }  // namespace App
